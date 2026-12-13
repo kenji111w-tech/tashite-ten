@@ -395,6 +395,8 @@
     id: GID, tag: 'TEN SQUARE', title: 'テンスクエア', unit: '個',
     modes: MODES, mode: curMode,
     catch: '囲んで、足して、ちょうど10。2分で何個消せるか',
+    kyuTut: 'ゆびで かこんで、あわせて 10 に しよう',
+    kyuResult: function (r) { return r.rec.score > 0 ? 'おつかれさま！ よく 見つけたね' : 'おつかれさま！ 10 の くみあわせ、さがしてみてね'; },
     hero: heroSVG(),
     readyExtra: '<div class="seg seg3" id="mode-seg" role="group" aria-label="モード">' +
       '<button class="seg-btn" data-mode="normal">通常<small>2分</small></button>' +

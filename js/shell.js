@@ -5,6 +5,9 @@
   var HM = window.HM;
   var $ = HM.$;
 
+  /* キュッポ工房キット（https://kenji111w-tech.github.io/kit/）。読めなくても何もしないだけ */
+  function kyuSay(t) { try { var k = window.KyuppoBrand; if (k && k.say && t) k.say(t); } catch (e) {} }
+
   HM.shell = function (cfg) {
     var G = {};
     var tutTimers = [];
@@ -21,8 +24,8 @@
     /* ---------- はじめる前の画面 ---------- */
     var ready = $('#scr-ready');
     ready.innerHTML =
+      '<div class="other-games-slot" id="other-games-slot"></div>' +
       '<div class="bar"><h1 class="title-logo"><small>' + HM.esc(cfg.tag || '') + '</small>' + HM.esc(cfg.title) + '</h1>' +
-      '<span class="other-games-slot" id="other-games-slot" aria-hidden="true"></span>' +
       '<button class="iconbtn" id="open-settings" aria-label="設定">' + HM.icon.gear + '</button></div>' +
       '<div class="hero" id="hero">' + (cfg.hero || '') + '<p>' + HM.esc(cfg.catch || '') + '</p></div>' +
       '<div class="info-line"><div id="best-label"></div><div id="last-label"></div><div id="plays-label"></div></div>' +
@@ -91,7 +94,7 @@
       $('#tut-stage').innerHTML = '';
       cfg.tutorial(G, $('#tut-stage'));
     }
-    G.openTutorial = function () { tut.hidden = false; runTut(); };
+    G.openTutorial = function () { tut.hidden = false; runTut(); kyuSay(cfg.kyuTut); };
     function closeTut() { tutClear(); tut.hidden = true; HM.store.setTutorialSeen(cfg.id, true); }
     $('#tut-again').addEventListener('click', runTut);
     $('#tut-skip').addEventListener('click', closeTut);
@@ -173,6 +176,7 @@
       $('#again').addEventListener('click', function () { G.start(); });
       $('#res-ready').addEventListener('click', function () { G.paintReady(); G.show('scr-ready'); });
       G.show('scr-result');
+      kyuSay(cmp.isBest && !cmp.firstTime ? (cfg.kyuBest || '自己ベスト こうしん！ すごい！') : (typeof cfg.kyuResult === 'function' ? cfg.kyuResult(r, cmp) : cfg.kyuResult));
       if (r.afterShow) r.afterShow(el);
       if (fresh.length) setTimeout(function () { HM.sound.play('badge'); HM.vibrate([20, 40, 20]); }, 700);
       if (newStamp) setTimeout(function () { HM.sound.play('stamp'); }, 350);
@@ -192,6 +196,10 @@
     G.paintReady();
     G.show('scr-ready');
     G.firstTutorial = function () { if (!HM.store.tutorialSeen(cfg.id)) G.openTutorial(); };
+    /* 一覧の「▶ チュートリアル」（?tutorial=1）から来たら、最初に 遊び方 */
+    var KB = window.KyuppoBrand = window.KyuppoBrand || {};
+    KB.onTutorial = function () { if (tut.hidden) G.openTutorial(); };
+    if (/[?&]tutorial=1(&|$)/.test(location.search)) window.addEventListener('load', function () { if (!KB.ready && tut.hidden) G.openTutorial(); });
     return G;
   };
 })();

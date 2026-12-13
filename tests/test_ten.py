@@ -348,7 +348,7 @@ def test_settings_pwa(browser, base):
     pwa_checks(pg, R)
     check("テーマは css/theme.css", pg.evaluate("fetch('css/theme.css').then(r=>r.status)") == 200
           and pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--sel-ten').trim()") != "")
-    check("「ほかのゲーム」ボタンの場所（右上・設定の左）", pg.locator(".bar #other-games-slot + #open-settings").count() == 1)
+    check("「ほかのゲーム」の場所（タイトル画面の一番上・キュッポ工房キットの帯）", pg.locator("#scr-ready > #other-games-slot:first-child + .bar").count() == 1)
     ctx.close()
 
 

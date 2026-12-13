@@ -1,6 +1,6 @@
 /* テーマ（ブランドの見た目はここだけで差し替える）
  * 色・書体・角の丸み・ボタンの形・ロゴの位置。ゲームの css は この変数だけを使う。
- * 「ほかのゲーム」ボタンの場所：タイトル画面の右上（設定ボタンの左）#other-games-slot を空けてある。 */
+ * 「ほかのゲーム」の場所：タイトル画面の一番上 #other-games-slot（キュッポ工房キットが帯を入れる）。 */
 :root {
   /* 地の色 */
   --bg: #0c0f11;
@@ -32,5 +32,5 @@
 }
 .btn { border-radius: var(--btn-radius); }
 .title-logo { text-align: var(--logo-align); }
-.other-games-slot { display: inline-block; min-width: 0; }
-.other-games-slot:empty { width: 0; }
+/* キュッポ工房の帯（キット https://kenji111w-tech.github.io/kit/ が入れる。読めないときは高さ0） */
+.other-games-slot.kyb-slot-filled { margin-bottom: 12px; }

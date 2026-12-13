@@ -9,6 +9,10 @@ import socketserver
 import sys
 import threading
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import kyuppo_kit_pw  # キュッポ工房キットの読みこみを手元のファイルで返す（KYUPPO_KIT=off で読めない状態）
+kyuppo_kit_pw.install()
+
 KEY = "game.v1"   # 各テストで helpers.KEY = "…" にする
 LEGACY = "hima.v1"
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -114,8 +118,8 @@ def summary(t0):
 
 
 def common_checks(pg, title):
-    """単体のゲームとして完結しているか（トップ・ほかのゲームへのリンクがない）"""
-    html = pg.content()
-    check("トップ・ほかのゲームへのリンクがない", "choi-asobi" not in html and "ほかの ゲーム" not in html and "ほかのゲーム" not in html
+    """単体のゲームとして完結しているか（キュッポ工房キットの帯の「ほかのゲーム」以外に、トップ・ほかのゲームへのリンクがない）"""
+    html = pg.evaluate("(()=>{const d=document.documentElement.cloneNode(true);d.querySelectorAll('.kyb-bar').forEach(e=>e.remove());return d.outerHTML})()")
+    check("トップ・ほかのゲームへのリンクがない（キットの帯の外）", "choi-asobi" not in html and "ほかの ゲーム" not in html and "ほかのゲーム" not in html
           and pg.locator('a[href*=".."]').count() == 0 and "トップへ" not in html)
     check("タイトル「%s」" % title, title in pg.title())
