@@ -57,3 +57,4 @@
 /* お手本 */
 .tut-grid { position: relative; display: grid; grid-template-columns: repeat(6, 1fr); gap: 0; --cs: 46px; grid-auto-rows: 46px; margin: 26px auto 6px; max-width: 290px; }
 .tut-grid .tt-cell { font-size: 24px; }
+.tt-mode { font-size: 12px; font-weight: 700; color: var(--ink-2); white-space: nowrap; letter-spacing: .04em; }

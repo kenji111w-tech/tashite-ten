@@ -50,8 +50,8 @@
     S = { mode: mode, board: makeBoard(seed), score: 0, clears: 0, maxGroup: 0, sel: null, running: false, over: false,
       t0: 0, left: C.TIME, stuck: false, elapsed: 0, seed: seed };
     G.show('scr-play');
-    $('#tt-mode').textContent = MODES.filter(function (m) { return m.id === mode; })[0].label + (mode === 'daily' ? '・' + HM.shortDate(HM.today()) : '') + (mode === 'practice' ? '・時間なし' : '・2分');
-    $('#tt-end').hidden = mode !== 'practice';
+    $('#tt-mode').textContent = MODES.filter(function (m) { return m.id === mode; })[0].label + (mode === 'daily' ? ' ' + HM.shortDate(HM.today()) : '') + (mode === 'practice' ? '' : '・2分');
+    $('#tt-bottom').hidden = mode !== 'practice';
     $('.tt-sub').classList.toggle('practice', mode === 'practice');
     $('#tt-msg').hidden = true;
     $('#tt-score').textContent = '0';
@@ -296,8 +296,8 @@
     if (st.mode === 'daily') share.unshift('今日の盤面 ' + HM.today());
     G.finish({
       rec: rec, mode: st.mode,
-      subHTML: '<div class="tt-sub-line">' + (st.mode === 'practice' ? '時間 ' + fmtSec(el) : '1分あたり ' + perMin + '個') + '</div>',
-      stats: [[perMin + '<small>個</small>', '1分あたり', 'res-permin'], [st.maxGroup + '<small>個</small>', '一度に最大', 'res-maxg'],
+      subHTML: '<div class="tt-sub-line" id="res-permin">' + (st.mode === 'practice' ? '時間 ' + fmtSec(el) : '1分あたり ' + perMin + '個') + '</div>',
+      stats: [[st.maxGroup + '<small>個</small>', '一度に最大', 'res-maxg'],
         [st.clears + '<small>回</small>', '消した回数', 'res-clears'], [remain + '<small>個</small>', '残った数字', 'res-remain']],
       notes: notes,
       shareLines: share
