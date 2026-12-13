@@ -1,0 +1,17 @@
+{
+  "name": "テンスクエア — 足して10で消す",
+  "short_name": "テンスクエア",
+  "description": "数字を四角く囲んで、合計10で消す。2分で何個消せるか",
+  "lang": "ja",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0c0f11",
+  "theme_color": "#0c0f11",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
