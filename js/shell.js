@@ -21,6 +21,19 @@
     var multi = MODES.length > 1;
     G.curMode = curMode;
 
+    /* ---------- 今日の1回（cfg.daily があるゲームだけ）・結果を画像で保存 ----------
+     * js/kyu-daily.js（このゲームの中だけで完結）を使う。cfg.daily = { key: 保存キー, seed: 乱数の名前, desc: 説明, mode: 記録のモード }
+     * 今日の1回は 日本時間の日付で 決まる乱数（G.rand()）で遊ぶ。どの端末でも 同じ日は 同じ並び。
+     * 始めた時点で その日の1回は 使ったことになる（とちゅうで やめても）。記録は ふつうの記録にも 入る（同じルールなので） */
+    var KD = window.KyuDaily;
+    var DAILY = cfg.daily && KD ? cfg.daily : null;
+    var dslot = DAILY ? KD.slot(DAILY.key) : null;
+    G.daily = null;   // 今日の1回を 遊んでいる間だけ { date, rng }
+    G.rand = function () { return G.daily ? G.daily.rng() : Math.random(); };
+    G.dailySeed = function (date) { return KD.hash(DAILY.seed + '-daily-' + date); };
+    G.dailyToday = function () { return dslot ? dslot.today() : null; };
+    var pendingDaily = false;
+
     /* ---------- はじめる前の画面 ---------- */
     var ready = $('#scr-ready');
     ready.innerHTML =
@@ -30,7 +43,8 @@
       '<div class="hero" id="hero">' + (cfg.hero || '') + '<p>' + HM.esc(cfg.catch || '') + '</p></div>' +
       '<div class="info-line"><div id="best-label"></div><div id="last-label"></div><div id="plays-label"></div></div>' +
       (cfg.readyExtra || '') +
-      '<div class="ready-actions"><button class="btn primary wide" id="start">' + HM.esc(cfg.startLabel || 'プレイ') + '</button></div>' +
+      '<div class="ready-actions' + (DAILY ? ' has-daily' : '') + '"><button class="btn primary wide" id="start">' + HM.esc(cfg.startLabel || 'プレイ') + '</button>' +
+      (DAILY ? '<button class="btn wide daily-btn" id="daily-start"><span class="d-main">今日の1回</span><small id="daily-sub">日替わり・1日1回</small></button>' : '') + '</div>' +
       '<div class="sub-actions">' +
       '<button class="btn" id="show-tut">' + HM.icon.hand.replace('<svg ', '<svg class="ico" ') + '遊び方</button>' +
       '<button class="btn" id="open-records">' + HM.icon.graph + '記録</button>' +
@@ -55,6 +69,11 @@
       $('#last-label').innerHTML = '<span>前回</span><b>' + (st.last ? HM.esc(G.fmt(st.last.score)) + '<small>' + cfg.unit + '</small>' : '—') + '</b>';
       $('#plays-label').innerHTML = '<span>プレイ</span><b>' + HM.store.totalPlays(cfg.id) + '<small>回</small></b>';
       $('#badge-mini').textContent = HM.badgeGot(cfg.id) + '/' + HM.badgeTotal(cfg.id);
+      if (DAILY) {
+        var dr = dslot.today(), db = $('#daily-start');
+        db.classList.toggle('done', !!(dr && dr.started));
+        $('#daily-sub').textContent = dr && dr.done ? '今日の記録 ' + G.fmt(dr.score) + cfg.unit + '・あしたまた' : dr && dr.started ? '今日はもう遊んだ・あしたまた' : (DAILY.desc || '日替わり・1日1回');
+      }
       if (cfg.onPaintReady) cfg.onPaintReady(G);
     };
 
@@ -98,13 +117,29 @@
     function closeTut() { tutClear(); tut.hidden = true; HM.store.setTutorialSeen(cfg.id, true); }
     $('#tut-again').addEventListener('click', runTut);
     $('#tut-skip').addEventListener('click', closeTut);
-    $('#tut-start').addEventListener('click', function () { closeTut(); G.start(); });
+    $('#tut-start').addEventListener('click', function () { closeTut(); if (pendingDaily) { pendingDaily = false; G.startDaily(); } else G.start(); });
     $('#show-tut').addEventListener('click', function () { HM.sound.play('tap'); G.openTutorial(); });
 
     G.start = function () {
+      G.daily = null;
       HM.sound.play('tap');
       cfg.onStart();
     };
+    G.startDaily = function () {
+      if (!DAILY) return;
+      var dr = dslot.today();
+      if (dr && dr.started) { HM.toast(dr.done ? '今日の1回は ' + G.fmt(dr.score) + cfg.unit + '。また あした' : '今日の1回は もう遊びました。また あした'); G.paintReady(); return; }
+      var date = KD.jstDate();
+      dslot.start({ seed: G.dailySeed(date) });
+      G.daily = { date: date, rng: KD.rng(G.dailySeed(date)) };
+      HM.sound.play('tap');
+      cfg.onStart(G.daily);
+    };
+    if (DAILY) $('#daily-start').addEventListener('click', function () {
+      var dr = dslot.today();
+      if (!(dr && dr.started) && !HM.store.tutorialSeen(cfg.id)) { pendingDaily = true; G.openTutorial(); return; }
+      G.startDaily();
+    });
     $('#start').addEventListener('click', function () {
       if (!HM.store.tutorialSeen(cfg.id)) { G.openTutorial(); return; }
       G.start();
@@ -120,6 +155,9 @@
     }
     /* r = { rec:{score,…}, badgeCheck:{…}, stats:[[値HTML, 説明, id]], notes:[], shareLines:[], extraHTML, afterShow(el) } */
     G.finish = function (r) {
+      var D = G.daily;
+      G.daily = null;
+      if (D && dslot) dslot.finish({ score: r.rec.score });
       var MODE = r.mode || curMode();
       var hadStamp = !!(HM.store.stamps()[HM.today()] || []).length;
       var cmp = HM.store.recordPlay(cfg.id, MODE, r.rec);
@@ -134,7 +172,7 @@
       var el = $('#scr-result');
       var series = HM.store.dailySeries(cfg.id, MODE, 14);
       var h = '<div class="bar"><h1>結果</h1><button class="iconbtn" id="res-settings" aria-label="設定">' + HM.icon.gear + '</button></div>';
-      h += '<div class="res-score" id="res-score"><div class="modetag">' + HM.esc(cfg.title) + (multi ? '・' + HM.esc(modeLabel(MODE)) : '') + '</div>' +
+      h += '<div class="res-score" id="res-score"><div class="modetag">' + HM.esc(cfg.title) + (D ? '・今日の1回 ' + HM.esc(HM.shortDate(D.date)) : multi ? '・' + HM.esc(modeLabel(MODE)) : '') + '</div>' +
         '<div class="num" id="res-num">' + HM.esc(G.fmt(r.rec.score)) + '<small>' + cfg.unit + '</small></div>' +
         (r.subHTML || '') +
         (cmp.isBest ? '<span class="newbest">自己ベスト更新</span>' : cmp.firstTime ? '<span class="newbest">初記録</span>' : '') + '</div>';
@@ -158,17 +196,31 @@
         '<div><p>' + (newStamp ? '今日のスタンプを押しました' : '今日のスタンプは押してあります') + '</p>' +
         '<p class="muted">連続 ' + HM.store.streak() + '日・実績 ' + HM.badgeGot(cfg.id) + '/' + HM.badgeTotal(cfg.id) + '</p>' +
         '<div class="row-btns"><button class="btn small" id="res-stamps">スタンプ</button><button class="btn small" id="res-badges">実績</button></div></div></div>';
-      var lines = [cfg.title + (multi ? '（' + modeLabel(MODE) + '）' : '')].concat(r.shareLines || []);
+      var lines = [cfg.title + (D ? '（今日の1回 ' + D.date + '）' : multi ? '（' + modeLabel(MODE) + '）' : '')].concat(r.shareLines || []);
       if (cmp.isBest) lines.push('自己ベスト更新' + (multi ? '（' + modeLabel(MODE) + '）' : ''));
       var u = HM.selfURL(); if (u) lines.push(u);
       var shareText = lines.join('\n');
-      h += '<div class="panel"><h3>結果を共有</h3>' + HM.shareBlockHTML(shareText) + '</div>';
+      h += '<div class="panel"><h3>結果を共有</h3>' + HM.shareBlockHTML(shareText) +
+        '<button class="btn wide card-btn" id="res-card">結果を画像で保存</button></div>';
       h += '<div class="res-links"><button class="btn" id="res-ready">タイトルへ</button>' +
         '<button class="btn" id="res-records">記録</button></div>';
-      h += '<div class="again-bar"><button class="btn primary wide" id="again">もう一回</button></div>';
+      h += '<div class="again-bar"><button class="btn primary wide" id="again">' + (D ? 'ふつうに もう一回' : 'もう一回') + '</button></div>';
       el.innerHTML = h;
       resAt = Date.now();
       HM.bindShare(shareText);
+      var cardInfo = {
+        game: cfg.title, mode: D ? '今日の1回' : multi ? modeLabel(MODE) : '', date: D ? D.date : HM.today(),
+        score: r.cardScore != null ? r.cardScore : G.fmt(r.rec.score), unit: r.cardUnit != null ? r.cardUnit : cfg.unit, lines: r.cardLines || r.shareLines || [], lineMax: r.lineMax, rank: r.cardRank || null,
+        stars: r.cardStars, starMax: r.cardStarMax, newBest: !!(cmp.isBest && !cmp.firstTime), art: r.cardArt,
+        theme: cfg.cardTheme || (document.documentElement.getAttribute('data-kyu-theme') === 'dark' ? { bg: '#15171C', line: '#1E2128', ink: '#EDEEF0', sub: '#979DA9', panel: '#1C1F26' } : null)
+      };
+      G.makeCard = function () { return KD ? KD.card(cardInfo) : null; };
+      $('#res-card').hidden = !KD;
+      $('#res-card').addEventListener('click', function () {
+        var c = G.makeCard(); if (!c) return;
+        HM.sound.play('tap');
+        KD.save(c, ((HM.gameById && HM.gameById(cfg.id) || {}).repo || cfg.id) + '-' + cardInfo.date + '-' + r.rec.score + '.png', cfg.title, cfg.title + ' ' + cardInfo.score + cfg.unit);
+      });
       $('#res-stamps').addEventListener('click', G.openStamps);
       $('#res-badges').addEventListener('click', G.openBadges);
       $('#res-records').addEventListener('click', G.openRecords);

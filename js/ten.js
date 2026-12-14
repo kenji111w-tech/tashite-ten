@@ -300,7 +300,8 @@
       stats: [[st.maxGroup + '<small>個</small>', '一度に最大', 'res-maxg'],
         [st.clears + '<small>回</small>', '消した回数', 'res-clears'], [remain + '<small>個</small>', '残った数字', 'res-remain']],
       notes: notes,
-      shareLines: share
+      shareLines: share,
+      cardLines: [(st.mode === 'practice' ? '時間 ' + fmtSec(el) : '1分あたり ' + perMin + '個'), '一度に最大 ' + st.maxGroup + '個・消した回数 ' + st.clears + '回']
     });
     S = null;
   }
@@ -448,7 +449,7 @@
 
   /* ---------- テスト用の窓口（遊びには使わない） ---------- */
   window.__tt = {
-    C: C,
+    G: G, C: C,
     state: function () {
       if (!S) return null;
       return { score: S.score, clears: S.clears, maxGroup: S.maxGroup, running: S.running, over: S.over, left: S.left, mode: S.mode,

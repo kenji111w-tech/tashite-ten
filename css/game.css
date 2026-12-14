@@ -144,3 +144,6 @@ body { overflow-x: hidden; }
 .badge-item.fresh .medal { animation: thump .6s ease-out; }
 .new-badges { border-color: var(--gold); }
 .badge-panel { margin-bottom: 10px; }
+
+/* 結果を画像で保存（js/kyu-daily.js） */
+.card-btn { margin-top: 10px; min-height: 48px; }
