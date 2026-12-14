@@ -43,9 +43,37 @@
   function curMode() { var m = HM.store.getExtra(GID, 'mode', 'normal'); return MODES.some(function (x) { return x.id === m; }) ? m : 'normal'; }
   function timed() { return S && S.mode !== 'practice'; }
 
+  /* ---------- 今日の盤面：日本時間の日付で 全員同じ盤面・1日1回（記録が残るのは 最初の1回） ----------
+   * 始めた時点で その日の1回は 使ったことになる（とちゅうで やめても）。そのあとは 今日の記録を 見せるだけ。
+   * localStorage['tashite-ten.daily'] = {date:'YYYY-MM-DD'(日本時間), started, done, score, perMin, maxGroup, clears}
+   * （js/kyu-daily.js の slot と同じ形。日付は HM.today() ＝ 日本時間） */
+  var DKEY = 'tashite-ten.daily';
+  var dslot = {
+    read: function () { try { var v = JSON.parse(localStorage.getItem(DKEY) || 'null'); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch (e) { return null; } },
+    write: function (v) { try { localStorage.setItem(DKEY, JSON.stringify(v)); } catch (e) { /* 保存できなくても遊べる */ } },
+    today: function () { var r = dslot.read(); return r && r.date === HM.today() ? r : null; },
+    start: function (seed) { var r = { date: HM.today(), started: true, done: false, score: 0, seed: seed }; dslot.write(r); return r; },
+    finish: function (obj) {
+      var r = dslot.read() || {};
+      if (r.date !== HM.today()) r = { date: HM.today(), started: true };
+      if (r.done) return r;
+      r.done = true; for (var k in obj) r[k] = obj[k]; dslot.write(r); return r;
+    }
+  };
+  function dailySeed(date) { return HM.hash('tashite-ten:' + date); }
+  function dailyText(dr) {
+    return dr.done ? '今日の記録 ' + dr.score + '個' + (typeof dr.perMin === 'number' ? '（1分あたり ' + dr.perMin + '個）' : '') + '・また あした'
+      : '今日はもう遊びました・また あした';
+  }
+
   function start() {
     var mode = curMode();
-    var seed = mode === 'daily' ? HM.hash('tashite-ten:' + HM.today()) : (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0;
+    if (mode === 'daily') {
+      var dr = dslot.today();
+      if (dr && dr.started) { HM.toast('今日の盤面は 1日1回。' + dailyText(dr)); G.paintReady(); G.show('scr-ready'); return; }
+      dslot.start(dailySeed(HM.today()));
+    }
+    var seed = mode === 'daily' ? dailySeed(HM.today()) : (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0;
     if (window.__ttSeed !== undefined && mode !== 'daily') seed = window.__ttSeed; // テスト用
     S = { mode: mode, board: makeBoard(seed), score: 0, clears: 0, maxGroup: 0, sel: null, running: false, over: false,
       t0: 0, left: C.TIME, stuck: false, elapsed: 0, seed: seed };
@@ -284,13 +312,14 @@
     HM.store.maxStat(GID, 'maxGroup', st.maxGroup);
     if (st.mode !== 'practice') HM.store.maxStat(GID, 'bestPerMin', perMin);
     if (st.mode === 'daily') {
+      dslot.finish({ score: st.score, perMin: perMin, maxGroup: st.maxGroup, clears: st.clears });
       var days = HM.store.getExtra(GID, 'dailyDays', '');
       if (typeof days !== 'string') days = '';
       if (days.indexOf(HM.today()) < 0) { days = (days ? days + ',' : '') + HM.today(); HM.store.setExtra(GID, 'dailyDays', days.split(',').slice(-120).join(',')); }
     }
     var notes = [];
     if (st.stuck) notes.push('消せる組がなくなりました' + (left ? '（残り' + left + '秒）' : ''));
-    if (st.mode === 'daily') notes.push('今日の盤面（' + HM.shortDate(HM.today()) + '）は 何度でも挑戦できます。日ごとのベストが残ります');
+    if (st.mode === 'daily') notes.push('今日の盤面（' + HM.shortDate(HM.today()) + '）は 全員同じ・1日1回。また あした 新しい盤面');
     var remain = st.board.filter(function (v) { return v; }).length;
     var share = [st.score + '個' + (st.mode === 'practice' ? '' : '（1分あたり ' + perMin + '個）') + '・一度に最大 ' + st.maxGroup + '個'];
     if (st.mode === 'daily') share.unshift('今日の盤面 ' + HM.today());
@@ -301,7 +330,13 @@
         [st.clears + '<small>回</small>', '消した回数', 'res-clears'], [remain + '<small>個</small>', '残った数字', 'res-remain']],
       notes: notes,
       shareLines: share,
-      cardLines: [(st.mode === 'practice' ? '時間 ' + fmtSec(el) : '1分あたり ' + perMin + '個'), '一度に最大 ' + st.maxGroup + '個・消した回数 ' + st.clears + '回']
+      cardLines: [(st.mode === 'practice' ? '時間 ' + fmtSec(el) : '1分あたり ' + perMin + '個'), '一度に最大 ' + st.maxGroup + '個・消した回数 ' + st.clears + '回'],
+      afterShow: st.mode === 'daily' ? function (el) {
+        // 今日の盤面は 1日1回：「もう一回」は 通常で
+        var a = el.querySelector('#again'); if (!a) return;
+        var b = a.cloneNode(false); b.textContent = '通常で もう一回'; a.parentNode.replaceChild(b, a);
+        b.addEventListener('click', function () { HM.store.setExtra(GID, 'mode', 'normal'); G.start(); });
+      } : null
     });
     S = null;
   }
@@ -402,11 +437,19 @@
     readyExtra: '<div class="seg seg3" id="mode-seg" role="group" aria-label="モード">' +
       '<button class="seg-btn" data-mode="normal">通常<small>2分</small></button>' +
       '<button class="seg-btn" data-mode="daily">今日の盤面<small id="daily-date"></small></button>' +
-      '<button class="seg-btn" data-mode="practice">練習<small>時間なし</small></button></div>',
+      '<button class="seg-btn" data-mode="practice">練習<small>時間なし</small></button></div>' +
+      '<p class="daily-note" id="daily-note" hidden></p>',
     onPaintReady: function () {
       var m = curMode();
       document.querySelectorAll('#mode-seg .seg-btn').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-mode') === m ? 'true' : 'false'); });
       $('#daily-date').textContent = HM.shortDate(HM.today()) + '・2分';
+      var dr = dslot.today(), used = m === 'daily' && !!(dr && dr.started);
+      var sb = $('#start');
+      sb.classList.toggle('done', used);
+      sb.textContent = used ? (dr.done ? '今日の記録 ' + dr.score + '個' : '今日は遊びました') : 'プレイ';
+      var note = $('#daily-note');
+      note.hidden = m !== 'daily';
+      note.textContent = used ? dailyText(dr) : '今日の盤面は 全員同じ。2分・1日1回（始めたら その日の1回）';
     },
     recordsExtra: recordsExtra,
     tutorial: tutorial,
@@ -459,7 +502,7 @@
     setBoard: function (b) { if (!S) return; S.board = b.slice(); buildBoard(); layoutBoard(); },
     setLeft: function (sec) { if (S && S.running) S.t0 = performance.now() - (C.TIME - sec) * 1000; },
     cellXY: function (r, c) { var b = $('#tt-board').getBoundingClientRect(), cs = b.width / C.COLS; return { x: b.left + (c + 0.5) * cs, y: b.top + (r + 0.5) * cs, cs: cs }; },
-    makeBoard: makeBoard, findTen: findTen, rectInfo: rectInfo,
+    makeBoard: makeBoard, findTen: findTen, rectInfo: rectInfo, dailySeed: dailySeed, dailyKey: DKEY, dailyToday: function () { return dslot.today(); },
     checkStuck: checkStuck
   };
 
