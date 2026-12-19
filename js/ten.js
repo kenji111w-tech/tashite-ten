@@ -236,16 +236,50 @@
     if (info.sum === C.TARGET) erase(q, info.n);
     else if (info.n > 1) HM.sound.play('miss');
   }
+  /* ---------- 手ざわり（見た目と音だけ。点数・ルールには さわらない） ---------- */
+  var FEEL = { CHAIN_MS: 2500, SHAKE_GROUP: 4, SHAKE_CHAIN: 3 };
+  function reducedMotion() { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } }
+  // 消えた数字が ふくらんで はじける（数字の かげを 盤面の上に 一瞬だけ）
+  function puff(cells, cs) {
+    var b = $('#tt-board'), wrap = $('#tt-boardwrap'), rm = reducedMotion();
+    cells.forEach(function (o, k) {
+      var p = document.createElement('div');
+      p.className = 'tt-puff v' + o.v + (rm ? ' still' : '');
+      p.textContent = o.v;
+      p.style.left = (b.offsetLeft + o.c * cs) + 'px';
+      p.style.top = (b.offsetTop + o.r * cs) + 'px';
+      p.style.width = p.style.height = cs + 'px';
+      p.style.fontSize = Math.round(cs * 0.58) + 'px';
+      p.style.animationDelay = rm ? '0s' : (k * 0.025).toFixed(3) + 's';
+      wrap.appendChild(p);
+      setTimeout(function () { p.remove(); }, 650);
+    });
+  }
+  function shake() {
+    if (reducedMotion()) return;
+    var b = $('#tt-board');
+    b.classList.remove('tt-shake'); void b.offsetWidth; b.classList.add('tt-shake');
+    clearTimeout(b.__shT); b.__shT = setTimeout(function () { b.classList.remove('tt-shake'); }, 360);
+  }
   function erase(q, n) {
     var cs = $('#tt-board').getBoundingClientRect().width / C.COLS;
+    var gone = [];
     for (var r = q.r0; r <= q.r1; r++) for (var c = q.c0; c <= q.c1; c++) {
       var i = r * C.COLS + c;
       if (!S.board[i]) continue;
+      gone.push({ r: r, c: c, v: S.board[i] });
       S.board[i] = 0;
       var e = cellEls[i];
       e.className = 'tt-cell v0 pop';
       e.textContent = '';
     }
+    puff(gone, cs);
+    // れんぞく：前に消してから 2.5秒以内なら つながる（表示だけ）
+    var now = performance.now();
+    S.chain = (S.lastClearAt && now - S.lastClearAt <= FEEL.CHAIN_MS) ? (S.chain || 1) + 1 : 1;
+    S.lastClearAt = now;
+    if (n >= FEEL.SHAKE_GROUP || S.chain >= FEEL.SHAKE_CHAIN) shake();
+    if (S.chain >= 2) HM.sound.play('chain', S.chain);
     S.score += n; S.clears++;
     if (n > S.maxGroup) S.maxGroup = n;
     $('#tt-score').textContent = S.score;
@@ -256,6 +290,7 @@
     var f = document.createElement('div');
     f.className = 'float plus';
     f.textContent = '+' + n;
+    if (S.chain >= 2) { var ch = document.createElement('small'); ch.className = 'tt-chain'; ch.textContent = 'れんぞく ' + S.chain; f.appendChild(ch); }
     var b = $('#tt-board');
     f.style.left = (b.offsetLeft + (q.c0 + q.c1 + 1) / 2 * cs) + 'px';
     f.style.top = (b.offsetTop + q.r0 * cs - 10) + 'px';
@@ -484,6 +519,10 @@
       tone(f, t, 0.12, 'triangle', 0.15, null, f * 1.5);
       tone(f * 2, t + 0.04, 0.1, 'sine', 0.04);
     },
+    chain: function (t, k, tone) {
+      var f = 660 * Math.pow(2, Math.min(7, (k || 2) - 2) / 12 * 2);
+      tone(f, t + 0.06, 0.08, 'sine', 0.05); tone(f * 1.25, t + 0.12, 0.12, 'sine', 0.05);
+    },
     miss: function (t, a, tone) { tone(200, t, 0.06, 'sine', 0.05); },
     stuck: function (t, a, tone) { tone(392, t, 0.2, 'triangle', 0.08); tone(330, t + 0.18, 0.3, 'triangle', 0.08); },
     timeup: function (t, a, tone) { tone(880, t, 0.15, 'square', 0.05); tone(660, t + 0.15, 0.3, 'square', 0.05); }
@@ -503,7 +542,7 @@
     setLeft: function (sec) { if (S && S.running) S.t0 = performance.now() - (C.TIME - sec) * 1000; },
     cellXY: function (r, c) { var b = $('#tt-board').getBoundingClientRect(), cs = b.width / C.COLS; return { x: b.left + (c + 0.5) * cs, y: b.top + (r + 0.5) * cs, cs: cs }; },
     makeBoard: makeBoard, findTen: findTen, rectInfo: rectInfo, dailySeed: dailySeed, dailyKey: DKEY, dailyToday: function () { return dslot.today(); },
-    checkStuck: checkStuck
+    checkStuck: checkStuck, FEEL: FEEL
   };
 
   G.firstTutorial();
