@@ -119,7 +119,7 @@ with sync_playwright() as p:
         ok(h1 == h1_off[(w, h)], tag + ' 帯を入れても タイトルの大きさが変わらない', (h1, h1_off[(w, h)]))
         bad = pg.evaluate(OVERLAP_JS)
         ok(not bad, tag + ' 帯がほかのボタン・文字に重ならない／はみ出さない', bad)
-        ok(pg.evaluate("(()=>{const s=document.querySelector('.kyb-stamp');return !!s&&getComputedStyle(s).opacity!=='0'})()"), tag + ' 右下の刻印が出る（スタート画面）')
+        ok(pg.evaluate("(()=>{const s=document.querySelector('.kyb-stamp');if(!s||s.classList.contains('kyb-hide'))return false;if(s.classList.contains('kyb-dodge')){const r=s.getBoundingClientRect(),m=6;return [...document.querySelectorAll('button,a,[role=button],input,select,label,[onclick]')].some(e=>{if(!e.getClientRects().length)return false;const q=e.getBoundingClientRect();return q.left<r.right+m&&q.right>r.left-m&&q.top<r.bottom+m&&q.bottom>r.top-m})}return getComputedStyle(s).opacity!=='0'})()"), tag + ' 右下の刻印が出る（スタート画面。下にボタンがあれば よけて消える＝キット 1.2.0）')
         if (w, h) == SIZES[0] and SHOTS:
             pg.screenshot(path=str(SHOTS / ('kit_%s.png' % SHOT)))
         ok(not errs, tag + ' エラー 0', errs)
