@@ -4,6 +4,18 @@
   var HM = (window.HM = window.HM || {});
   var ctx = null, master = null, bgmGain = null;
   var bgmTimer = null, bgmStep = 0, bgmNext = 0, bgmWanted = false;
+  // 曲（設定書 v1）：audio/numb.m4a を kyu-music.js で 切れ目なく ループ。読めない とき（file:// など）は 下の 合成の BGM
+  var AUDIO = (function () { try { return new URL('../audio/', document.currentScript.src).href; } catch (e) { return 'audio/'; } })();
+  var MUS = null;
+  function music() {
+    if (!MUS && window.KyuMusic && ensure()) {
+      MUS = window.KyuMusic.create({ tracks: { numb: { url: AUDIO + 'numb.m4a', len: 60.0 } }, vol: 0.15, fade: 0.5, duckLevel: 0.3,
+        ctx: function () { return ctx; }, dest: function () { return bgmGain; } });
+      MUS.unlock();
+    }
+    return MUS;
+  }
+  function musicOk() { var m = music(); return !!(m && m.info().failed.indexOf('numb') < 0); }
 
   function ensure() {
     if (ctx) return ctx;
@@ -12,27 +24,46 @@
     try {
       ctx = new AC();
       master = ctx.createGain();
-      master.gain.value = 0.9;
+      master.gain.value = 0.45;   // 設定書 v1：効果音 master 0.45（tone/noise は ×SEV で 前と ほぼ 同じ 大きさ）
       master.connect(ctx.destination);
       bgmGain = ctx.createGain();
       bgmGain.gain.value = 0.0;
-      bgmGain.connect(master);
+      bgmGain.connect(ctx.destination);   // 曲は 効果音の master を 通さない
     } catch (e) { ctx = null; }
     return ctx;
   }
   // iOS はユーザー操作の中で resume が必要
   function unlock() {
     var c = ensure();
-    if (c && c.state === 'suspended') { try { c.resume(); } catch (e) { /* noop */ } }
+    if (c && c.state !== 'running') { try { c.resume(); } catch (e) { /* noop */ } }   // suspended / interrupted（iOS の電話など）
   }
   ['pointerdown', 'touchend', 'keydown'].forEach(function (ev) {
     window.addEventListener(ev, unlock, { passive: true });
   });
 
+  var SEV = 1.8;
+  // 設定書 v1 の 効果音の 家族：③こまる＝低い 1音＋ノイズ（「ドン」）／④大きな ほめ＝曲を 30%% に 2.3 秒
+  var BAD_SE = { miss: 1, nope: 1, lose: 1, stuck: 1, timeup: 1 }, BIG_SE = { end: 1, fanfare: 1, win: 1, best: 1, solve: 1, clear: 1 };
+  var duckT = null;
+  function thud(t) {
+    try {
+      var n = Math.floor(ctx.sampleRate * 0.16), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0);
+      for (var i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (n * 0.22));
+      var s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      s.buffer = b; f.type = 'lowpass'; f.frequency.value = 420; g.gain.value = 0.11 * SEV;
+      s.connect(f); f.connect(g); g.connect(master); s.start(t);
+    } catch (e) { /* noop */ }
+  }
+  function duck() {
+    if (!MUS) return;
+    MUS.duck(true); clearTimeout(duckT);
+    duckT = setTimeout(function () { MUS.duck(false); }, 2300);
+  }
   function seOn() { return HM.store ? HM.store.settings().se : true; }
   function bgmOn() { return HM.store ? HM.store.settings().bgm : true; }
 
   function tone(freq, start, dur, type, vol, dest, slideTo) {
+    if (!dest) vol *= SEV;
     var o = ctx.createOscillator();
     var g = ctx.createGain();
     o.type = type || 'sine';
@@ -48,6 +79,7 @@
   /* ノイズ（ガサッ・ドスン用） */
   var noiseBuf = null;
   function noise(start, dur, vol, freq, q, dest) {
+    if (!dest) vol *= SEV;
     if (!noiseBuf) {
       noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
       var ch = noiseBuf.getChannelData(0);
@@ -153,12 +185,20 @@
       var c = ensure();
       if (!c || !SE[name]) return;
       try { SE[name](c.currentTime + 0.005, arg); } catch (e) { /* noop */ }
+      if (BAD_SE[name]) thud(c.currentTime + 0.01);
+      if (BIG_SE[name]) duck();
     },
     bgmStart: function () {
       bgmWanted = true;
       if (!bgmOn()) return;
       var c = ensure();
       if (!c || bgmTimer) return;
+      if (musicOk()) {   // オリジナル曲（読めて いなければ 読んでから 鳴る）
+        bgmGain.gain.cancelScheduledValues(c.currentTime);
+        bgmGain.gain.setValueAtTime(1, c.currentTime);
+        MUS.setTrack('numb');
+        return;
+      }
       bgmStep = 0;
       bgmNext = c.currentTime + 0.1;
       bgmGain.gain.cancelScheduledValues(c.currentTime);
@@ -169,6 +209,7 @@
     },
     bgmStop: function (keepWanted) {
       if (!keepWanted) bgmWanted = false;
+      if (MUS) MUS.setTrack(null);
       if (bgmTimer) { clearInterval(bgmTimer); bgmTimer = null; }
       if (ctx && bgmGain) {
         bgmGain.gain.cancelScheduledValues(ctx.currentTime);
@@ -179,9 +220,10 @@
     // 設定を変えたとき鳴っている BGM に反映
     refresh: function () {
       if (!bgmOn()) HM.sound.bgmStop(true);
-      else if (bgmWanted && !bgmTimer) HM.sound.bgmStart();
+      else if (bgmWanted && !bgmTimer && !(MUS && MUS.info().want)) HM.sound.bgmStart();
     },
-    isBgmPlaying: function () { return !!bgmTimer; },
+    isBgmPlaying: function () { return !!bgmTimer || !!(MUS && MUS.info().want); },
+    music: function () { return MUS ? MUS.info() : null; },
     /* ゲームごとの効果音を足す：fn(t, arg, tone, noise) */
     addSE: function (o) { Object.keys(o).forEach(function (k) { SE[k] = function (t, a) { o[k](t, a, tone, noise, semi); }; }); },
     /* opts: { bpm, chords:[[f,f,f]…], pattern:[…], vol } */
